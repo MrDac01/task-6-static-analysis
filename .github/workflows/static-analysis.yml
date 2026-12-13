@@ -1,0 +1,61 @@
+name: Static analysis
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Установка зависимостей
+        run: python -m pip install -r requirements.txt -r requirements-ci.txt
+
+      - name: Статический анализ и тесты
+        shell: bash
+        env:
+          NO_COLOR: "1"
+        run: |
+          set -euo pipefail
+          printf '# Статический анализ и тесты\n\nКоммит `%s`\n' "$GITHUB_SHA" > report.md
+
+          check() {
+            local title="$1"
+            shift
+            printf '\n## %s\n\n```text\n$ %s\n' "$title" "$*" | tee -a report.md
+            "$@" 2>&1 | tee -a report.md
+            printf '```\n\nКод возврата — %s\n' "${PIPESTATUS[0]}" | tee -a report.md
+          }
+
+          check '1. Black' black --check --diff src tests vulture_whitelist.py
+          check '2. Flake8' flake8 src --extend-ignore=CCR001
+          check '3. Когнитивная сложность' flake8 src --max-cognitive-complexity=7 --select=CCR001
+          check '4. Pyrefly' pyrefly check
+          check '5. Vulture · src' vulture src vulture_whitelist.py
+          check 'Vulture · tests' vulture tests vulture_whitelist.py
+          check '6. Bandit · src' bandit -r src
+          check 'Bandit · tests' bandit -r tests -c bandit-tests.yaml
+          check '7. Pytest' python -m pytest -q
+
+      - name: Публикация отчёта
+        run: cat report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: static-analysis-report
+          path: report.md
+          if-no-files-found: error
