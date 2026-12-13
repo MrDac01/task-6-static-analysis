@@ -7,19 +7,24 @@ from subprocess import PIPE, Popen, TimeoutExpired  # nosec B404
 from uuid import uuid4
 
 import pytest
+import requests
 
 from ru.hse.client.Client import Client
 
 
-def _wait_port(host: str, port: int, timeout_s: float = 12.0) -> None:
+def _wait_for_server(url: str, timeout_s: float = 12.0) -> None:
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         try:
-            with socket.create_connection((host, port), timeout=0.3):
-                return
-        except OSError:
+            # При пустом логине сервер возвращает ошибку, не создавая аккаунт.
+            response = requests.post(f"{url}/register", json={}, timeout=1)
+        except (requests.ConnectionError, requests.Timeout):
             time.sleep(0.1)
-    raise RuntimeError(f"Server did not start on {host}:{port} within {timeout_s}s")
+            continue
+        if response.status_code == 200 and response.text.startswith("2|1|"):
+            return
+        time.sleep(0.1)
+    raise RuntimeError(f"Registration endpoint not ready at {url} within {timeout_s}s")
 
 
 @pytest.fixture(scope="module")
@@ -45,8 +50,9 @@ def server_for_tests(tmp_path_factory):
         text=True,
     )
     try:
-        _wait_port(host, port)
-        yield f"http://{host}:{port}"
+        url = f"http://{host}:{port}"
+        _wait_for_server(url)
+        yield url
     finally:
         try:
             process.communicate("stop\n", timeout=5)

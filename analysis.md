@@ -100,6 +100,8 @@ Black привёл к одному виду кавычки, отступы, пе
 
 При первом локальном запуске на порту 7000 уже отвечал другой процесс. Вместо ответа сервера приходил HTTP 403. Теперь фикстура получает свободный порт, передаёт его в `HomeTask04Java.jar` и запускает сервер во временном каталоге. База каждого запуска создаётся заново. На чистой базе первый номер сессии равен 0. Прежняя проверка истинности отвергала его. Клиент проверяет отсутствие сессии через `is None`, а тесты требуют целое неотрицательное значение и успешный выход.
 
+При [первом запуске в GitHub Actions](https://github.com/MrDac01/task-6-static-analysis/actions/runs/49155527352) все анализаторы завершились с кодом 0, но два системных теста получили HTTP 404 на `/register`. В конструкторе `ApiServer` вызов `Javalin.start` идёт раньше регистрации маршрутов. Поэтому соединение с портом ещё не означает, что готов обработчик. Теперь фикстура отправляет на `/register` пустой JSON-объект и ждёт HTTP 200 с ответом, начинающимся на `2|1|`. Так сервер отклоняет запрос без логина и пароля до обращения к базе. На ожидание отведено 12 секунд. Сами операции тестов выполняются без повторов.
+
 В `.github/workflows/static-analysis.yml` один job для `push` и `pull_request`. Используются Python 3.12 и Java 21. Версии инструментов закреплены в `requirements-ci.txt`, зависимости приложения остались в `requirements.txt`. Команды выполняются по очереди. Режим `pipefail` не даёт `tee` скрыть ошибку анализатора. На отдельной копии с нарушенным форматированием Black вернул 1, Flake8 не запускался. После успешного прогона GitHub Actions публикует `report.md` в сводке и сохраняет в артефакте `static-analysis-report`.
 
 ## Вывод до и после исправлений
@@ -343,7 +345,7 @@ $ bandit -r src
 [main]	INFO	cli include tests: None
 [main]	INFO	cli exclude tests: None
 [main]	INFO	running on Python 3.12.16
-Run started:2026-12-13 19:26:45.654160+00:00
+Run started:2026-12-13 20:04:27.809238+00:00
 
 Test results:
 	No issues identified.
@@ -379,13 +381,13 @@ $ bandit -r tests -c bandit-tests.yaml
 [main]	INFO	cli exclude tests: None
 [main]	INFO	using config: bandit-tests.yaml
 [main]	INFO	running on Python 3.12.16
-Run started:2026-12-13 19:26:45.807703+00:00
+Run started:2026-12-13 20:04:27.988401+00:00
 
 Test results:
 	No issues identified.
 
 Code scanned:
-	Total lines of code: 1215
+	Total lines of code: 1220
 	Total lines skipped (#nosec): 0
 	Total potential issues skipped due to specifically being disabled (e.g., #nosec BXXX): 2
 
@@ -410,7 +412,7 @@ Files skipped (0):
 ```text
 $ python -m pytest -q
 .......................................................................  [100%]
-71 passed in 5.71s
+71 passed in 5.85s
 ```
 
 Код возврата — 0
